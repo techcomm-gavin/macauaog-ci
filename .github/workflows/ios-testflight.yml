@@ -77,10 +77,10 @@ jobs:
           KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/private_keys"
-          echo "$KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/private_keys/AuthKey_$KEY_ID.p8"
-          chmod 600 "$RUNNER_TEMP/private_keys/AuthKey_$KEY_ID.p8"
-          echo "key ready: AuthKey_$KEY_ID.p8"
+          mkdir -p "${RUNNER_TEMP}/private_keys"
+          echo "${KEY_P8_BASE64}" | base64 --decode > "${RUNNER_TEMP}/private_keys/AuthKey_${KEY_ID}.p8"
+          chmod 600 "${RUNNER_TEMP}/private_keys/AuthKey_${KEY_ID}.p8"
+          echo "key ready: AuthKey_${KEY_ID}.p8"
 
       - name: 選擇 Xcode 27（App Store 要求 iOS 27 SDK）
         run: |
@@ -91,13 +91,13 @@ jobs:
             echo "::error::runner 上找不到 Xcode 27"
             exit 1
           fi
-          sudo xcode-select -s "$XCODE_APP"
+          sudo xcode-select -s "${XCODE_APP}"
           xcodebuild -version
           SDK_VERSION=$(xcrun --sdk iphoneos --show-sdk-version)
-          echo "iOS SDK: $SDK_VERSION"
-          case "$SDK_VERSION" in
+          echo "iOS SDK: ${SDK_VERSION}"
+          case "${SDK_VERSION}" in
             27.*) echo "OK: iOS 27 SDK" ;;
-            *) echo "::error::iOS SDK 為 $SDK_VERSION，不是 27.x"; exit 1 ;;
+            *) echo "::error::iOS SDK 為 ${SDK_VERSION}，不是 27.x"; exit 1 ;;
           esac
 
       - name: 計算 build number（必須高於已上傳的 12）
@@ -105,8 +105,8 @@ jobs:
         run: |
           set -euo pipefail
           BUILD_NO=$(( 100 + ${{ github.run_number }} ))
-          echo "build_number=$BUILD_NO" >> "$GITHUB_OUTPUT"
-          echo "本次 build number: $BUILD_NO（marketing version 取自 pubspec.yaml）"
+          echo "build_number=${BUILD_NO}" >> "${GITHUB_OUTPUT}"
+          echo "本次 build number: ${BUILD_NO}（marketing version 取自 pubspec.yaml）"
 
       - name: 編譯 Flutter（不簽名）
         run: |
@@ -122,25 +122,25 @@ jobs:
           PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
         run: |
           set -euo pipefail
-          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN="${RUNNER_TEMP}/signing.keychain-db"
           KEYCHAIN_PASSWORD=$(uuidgen)
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          printf '%s\n' "$KEY_PEM" > "$RUNNER_TEMP/dist.key"
-          printf '%s\n' "$CERT_PEM" > "$RUNNER_TEMP/dist.crt"
-          openssl pkcs12 -export -inkey "$RUNNER_TEMP/dist.key" -in "$RUNNER_TEMP/dist.crt" \
-            -name "macauaog-member" -out "$RUNNER_TEMP/dist.p12" -passout "pass:$P12_PASSWORD" \
+          security create-keychain -p "${KEYCHAIN_PASSWORD}" "${KEYCHAIN}"
+          security set-keychain-settings -lut 21600 "${KEYCHAIN}"
+          security unlock-keychain -p "${KEYCHAIN_PASSWORD}" "${KEYCHAIN}"
+          printf '%s\n' "${KEY_PEM}" > "${RUNNER_TEMP}/dist.key"
+          printf '%s\n' "${CERT_PEM}" > "${RUNNER_TEMP}/dist.crt"
+          openssl pkcs12 -export -inkey "${RUNNER_TEMP}/dist.key" -in "${RUNNER_TEMP}/dist.crt" \
+            -name "macauaog-member" -out "${RUNNER_TEMP}/dist.p12" -passout "pass:${P12_PASSWORD}" \
             -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1 \
-          || openssl pkcs12 -export -legacy -inkey "$RUNNER_TEMP/dist.key" -in "$RUNNER_TEMP/dist.crt" \
-            -name "macauaog-member" -out "$RUNNER_TEMP/dist.p12" -passout "pass:$P12_PASSWORD"
-          openssl pkcs12 -info -noout -in "$RUNNER_TEMP/dist.p12" -passin "pass:$P12_PASSWORD" >/dev/null && echo "p12 verified"
-          security import "$RUNNER_TEMP/dist.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
-          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
-          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
-          echo "$PROFILE_BASE64" | base64 --decode > "$HOME/Library/MobileDevice/Provisioning Profiles/macauaog-member-appstore-ci.mobileprovision"
-          security find-identity -v -p codesigning "$KEYCHAIN"
+          || openssl pkcs12 -export -legacy -inkey "${RUNNER_TEMP}/dist.key" -in "${RUNNER_TEMP}/dist.crt" \
+            -name "macauaog-member" -out "${RUNNER_TEMP}/dist.p12" -passout "pass:${P12_PASSWORD}"
+          openssl pkcs12 -info -noout -in "${RUNNER_TEMP}/dist.p12" -passin "pass:${P12_PASSWORD}" >/dev/null && echo "p12 verified"
+          security import "${RUNNER_TEMP}/dist.p12" -k "${KEYCHAIN}" -P "${P12_PASSWORD}" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "${KEYCHAIN_PASSWORD}" "${KEYCHAIN}" > /dev/null
+          security list-keychains -d user -s "${KEYCHAIN}" $(security list-keychains -d user | tr -d '"')
+          mkdir -p "${HOME}/Library/MobileDevice/Provisioning Profiles"
+          echo "${PROFILE_BASE64}" | base64 --decode > "${HOME}/Library/MobileDevice/Provisioning Profiles/macauaog-member-appstore-ci.mobileprovision"
+          security find-identity -v -p codesigning "${KEYCHAIN}"
 
       - name: Archive（分發簽名）
         run: |
@@ -149,7 +149,7 @@ jobs:
             -scheme Runner \
             -configuration Release \
             -destination 'generic/platform=iOS' \
-            -archivePath "$PWD/build/Runner.xcarchive" \
+            -archivePath "${PWD}/build/Runner.xcarchive" \
             PROVISIONING_PROFILE_SPECIFIER="macauaog-member-appstore-ci" \
             archive > build/archive.log 2>&1 || { tail -200 build/archive.log; exit 1; }
           tail -20 build/archive.log
@@ -158,12 +158,12 @@ jobs:
       - name: 驗證產物 SDK（必須為 iOS 27.x）
         run: |
           set -euo pipefail
-          APP_PLIST="$PWD/build/Runner.xcarchive/Products/Applications/Runner.app/Info.plist"
-          DTSDK=$(/usr/libexec/PlistBuddy -c "Print :DTSDKName" "$APP_PLIST")
-          echo "DTSDKName = $DTSDK"
-          case "$DTSDK" in
+          APP_PLIST="${PWD}/build/Runner.xcarchive/Products/Applications/Runner.app/Info.plist"
+          DTSDK=$(/usr/libexec/PlistBuddy -c "Print :DTSDKName" "${APP_PLIST}")
+          echo "DTSDKName = ${DTSDK}"
+          case "${DTSDK}" in
             iphoneos27.*) echo "OK: 產物以 iOS 27 SDK 建置" ;;
-            *) echo "::error::產物 DTSDKName 為 $DTSDK"; exit 1 ;;
+            *) echo "::error::產物 DTSDKName 為 ${DTSDK}"; exit 1 ;;
           esac
 
       - name: 產生 ExportOptions.plist
@@ -172,7 +172,7 @@ jobs:
           XCODE_MAJOR=$(xcodebuild -version 2>/dev/null | awk 'NR==1 {print $2}')
           if [ "${XCODE_MAJOR:-15}" -ge 16 ]; then EXPORT_METHOD="app-store-connect"; else EXPORT_METHOD="app-store"; fi
           echo "Xcode ${XCODE_MAJOR} → ExportOptions method=${EXPORT_METHOD}"
-          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          cat > "${RUNNER_TEMP}/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
@@ -201,9 +201,9 @@ jobs:
           set -euo pipefail
           mkdir -p build/ipa
           xcodebuild -exportArchive \
-            -archivePath "$PWD/build/Runner.xcarchive" \
-            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
-            -exportPath "$PWD/build/ipa"
+            -archivePath "${PWD}/build/Runner.xcarchive" \
+            -exportOptionsPlist "${RUNNER_TEMP}/ExportOptions.plist" \
+            -exportPath "${PWD}/build/ipa"
           ls -lh build/ipa
 
       - name: 上傳 IPA 為 artifact
@@ -221,13 +221,13 @@ jobs:
           ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
         run: |
           set -euo pipefail
-          mkdir -p "$HOME/.appstoreconnect/private_keys"
-          cp "$RUNNER_TEMP/private_keys/AuthKey_$KEY_ID.p8" "$HOME/.appstoreconnect/private_keys/"
+          mkdir -p "${HOME}/.appstoreconnect/private_keys"
+          cp "${RUNNER_TEMP}/private_keys/AuthKey_${KEY_ID}.p8" "${HOME}/.appstoreconnect/private_keys/"
           IPA=$(ls build/ipa/*.ipa | head -1)
-          xcrun altool --upload-app --type ios --file "$IPA" \
-            --apiKey "$KEY_ID" --apiIssuer "$ISSUER_ID" --verbose
-          rm -rf "$HOME/.appstoreconnect/private_keys"
+          xcrun altool --upload-app --type ios --file "${IPA}" \
+            --apiKey "${KEY_ID}" --apiIssuer "${ISSUER_ID}" --verbose
+          rm -rf "${HOME}/.appstoreconnect/private_keys"
 
       - name: 清除私鑰
         if: always()
-        run: rm -rf "$RUNNER_TEMP/private_keys"
+        run: rm -rf "${RUNNER_TEMP}/private_keys"
