@@ -1,0 +1,151 @@
+name: ios Screenshots (App Store)
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: '只跑哪個裝置（all / iphone / ipad）'
+        required: false
+        default: all
+        type: choice
+        options:
+          - all
+          - iphone
+          - ipad
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    name: 產生 App Store 截圖
+    runs-on: macos-26
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: src
+
+    steps:
+      - name: Checkout private source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.SRC_REPO }}
+          token: ${{ secrets.SRC_TOKEN }}
+          path: src
+          fetch-depth: 1
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+          cache-dependency-path: src/pubspec.lock
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      - name: 顯示 Xcode / 模擬器環境
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
+          xcrun simctl list devices available | grep -E "iPhone|iPad" | head -40
+
+      - name: 挑選 iPhone 6.9" 模擬器
+        id: pick_iphone
+        run: |
+          set -euo pipefail
+          LIST=$(xcrun simctl list devices available)
+          UDID=$(echo "$LIST" | grep -E "iPhone 1[7-9] Pro Max" | head -1 | sed -n 's/.*(\([0-9A-Fa-f-]\{36\}\)).*/\1/p')
+          if [ -z "$UDID" ]; then
+            UDID=$(echo "$LIST" | grep -E "iPhone 1[6-9] Pro Max" | head -1 | sed -n 's/.*(\([0-9A-Fa-f-]\{36\}\)).*/\1/p')
+          fi
+          if [ -z "$UDID" ]; then
+            UDID=$(echo "$LIST" | grep -E "iPhone 1[6-9]" | head -1 | sed -n 's/.*(\([0-9A-Fa-f-]\{36\}\)).*/\1/p')
+          fi
+          if [ -z "$UDID" ]; then
+            echo "::error::找不到可用的 iPhone 模擬器"
+            exit 1
+          fi
+          echo "選用 iPhone 模擬器: $UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: 挑選 iPad 13" 模擬器
+        id: pick_ipad
+        run: |
+          set -euo pipefail
+          LIST=$(xcrun simctl list devices available)
+          UDID=$(echo "$LIST" | grep -E "iPad Pro 13-inch" | head -1 | sed -n 's/.*(\([0-9A-Fa-f-]\{36\}\)).*/\1/p')
+          if [ -z "$UDID" ]; then
+            UDID=$(echo "$LIST" | grep -E "iPad (Pro|Air) 13" | head -1 | sed -n 's/.*(\([0-9A-Fa-f-]\{36\}\)).*/\1/p')
+          fi
+          if [ -z "$UDID" ]; then
+            UDID=$(echo "$LIST" | grep -E "iPad" | head -1 | sed -n 's/.*(\([0-9A-Fa-f-]\{36\}\)).*/\1/p')
+          fi
+          if [ -z "$UDID" ]; then
+            echo "::error::找不到可用的 iPad 模擬器"
+            exit 1
+          fi
+          echo "選用 iPad 模擬器: $UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: 截圖 - iPhone
+        if: ${{ github.event.inputs.only != 'ipad' }}
+        run: |
+          chmod +x scripts/capture_screenshots.sh
+          bash scripts/capture_screenshots.sh \
+            "${{ steps.pick_iphone.outputs.udid }}" \
+            "$PWD/appstore-screenshots/iphone-6.9" \
+            iphone
+
+      - name: 截圖 - iPad
+        if: ${{ github.event.inputs.only != 'iphone' }}
+        run: |
+          chmod +x scripts/capture_screenshots.sh
+          bash scripts/capture_screenshots.sh \
+            "${{ steps.pick_ipad.outputs.udid }}" \
+            "$PWD/appstore-screenshots/ipad-13" \
+            ipad
+
+      - name: 檢查截圖數量與尺寸
+        run: |
+          set -uo pipefail
+          total=0
+          for d in appstore-screenshots/iphone-6.9 appstore-screenshots/ipad-13; do
+            echo "--- $d ---"
+            if [ -d "$d" ]; then
+              for f in "$d"/*.png; do
+                [ -e "$f" ] || continue
+                total=$((total + 1))
+                if command -v sips >/dev/null 2>&1; then
+                  sips -g pixelWidth -g pixelHeight "$f" | tr '\n' ' '
+                  echo
+                fi
+              done
+            fi
+          done
+          echo "截圖總數: $total"
+          if [ "$total" -eq 0 ]; then
+            echo "::error::沒有產生任何截圖"
+            exit 1
+          fi
+
+      - name: 上傳截圖 artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: appstore-screenshots
+          path: |
+            src/appstore-screenshots/**
+            src/screenshots/**
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: 上傳 flutter drive 日誌
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-drive-logs
+          path: ${{ runner.temp }}/drive_*.log
+          if-no-files-found: warn
+          retention-days: 14
