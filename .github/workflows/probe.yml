@@ -1,0 +1,22 @@
+name: probe
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout private source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.SRC_REPO }}
+          token: ${{ secrets.SRC_TOKEN }}
+          path: src
+          fetch-depth: 1
+      - name: Verify tree
+        run: |
+          ls -1 src | head -20
+          test -f src/pubspec.yaml && echo "pubspec OK"
