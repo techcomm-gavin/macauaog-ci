@@ -14,7 +14,7 @@
 #   IOS_DIST_KEY_PEM             = 分發證書私鑰 PEM
 #   IOS_DIST_CERT_PEM            = 分發證書 PEM
 #   IOS_DIST_P12_PASSWORD        = 臨時 p12 密碼
-#   IOS_PROFILE_BASE64           = macauaog-member-appstore.mobileprovision 的 base64
+#   IOS_PROFILE_BASE64           = macauaog-member-appstore-ci.mobileprovision 的 base64
 
 name: iOS TestFlight (public CI)
 
@@ -139,7 +139,7 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
           mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
-          echo "$PROFILE_BASE64" | base64 --decode > "$HOME/Library/MobileDevice/Provisioning Profiles/macauaog-member-appstore.mobileprovision"
+          echo "$PROFILE_BASE64" | base64 --decode > "$HOME/Library/MobileDevice/Provisioning Profiles/macauaog-member-appstore-ci.mobileprovision"
           security find-identity -v -p codesigning "$KEYCHAIN"
 
       - name: Archive（分發簽名）
@@ -150,6 +150,7 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$PWD/build/Runner.xcarchive" \
+            PROVISIONING_PROFILE_SPECIFIER="macauaog-member-appstore-ci" \
             archive > build/archive.log 2>&1 || { tail -200 build/archive.log; exit 1; }
           tail -20 build/archive.log
           ls -d build/Runner.xcarchive
@@ -183,7 +184,7 @@ jobs:
             <key>provisioningProfiles</key>
             <dict>
               <key>org.macauaog.member</key>
-              <string>macauaog-member-appstore</string>
+              <string>macauaog-member-appstore-ci</string>
             </dict>
             <key>uploadSymbols</key>
             <true/>
